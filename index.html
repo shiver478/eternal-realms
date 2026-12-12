@@ -1,199 +1,413 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pl">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Eternal Realms</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Eternal Realms 3D</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101815;color:#e8dfc6;font:14px system-ui}
-header{padding:14px;background:#19231f;color:#e8ca85}
-canvas{width:100%;height:50vh;display:block;background:#253c2b;touch-action:none}
-button{background:#293b32;color:#f5e5bb;border:1px solid #82734c;border-radius:9px;padding:13px;font-weight:bold;touch-action:none}
-#controls{display:flex;justify-content:space-between;padding:10px;gap:8px}
-.pad{display:grid;grid-template-columns:repeat(3,40px);gap:4px}
-.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-#stats,#quest,#log{padding:8px 12px}
-#panel{position:fixed;inset:15% 5%;background:#17251f;border:1px solid #bba36b;padding:20px;overflow:auto;display:none}
+body{margin:0;background:#101b17;color:#f4e3b6;font:14px system-ui;overflow:hidden;touch-action:none}
+canvas{display:block}
+#hud{position:absolute;top:10px;left:max(12px,env(safe-area-inset-left));width:175px;background:#111d18dd;padding:10px;border:1px solid #9a8555;border-radius:10px}
+progress{width:100%;height:10px;display:block;accent-color:#c94c42}
+#mp{accent-color:#419de3}
+#xp{accent-color:#d6b35c}
+#quest{position:absolute;top:10px;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 2px 3px black;width:35%;pointer-events:none}
+#map{position:absolute;right:max(12px,env(safe-area-inset-right));top:10px;width:85px;height:85px;border:2px solid #bba36b;border-radius:50%;background:#17291f}
+#joy{position:absolute;bottom:22px;left:max(25px,env(safe-area-inset-left));width:112px;height:112px;border-radius:50%;background:#18241d88;border:2px solid #e6d7ac88;touch-action:none}
+#knob{position:absolute;left:34px;top:34px;width:40px;height:40px;background:#e6d7ac88;border-radius:50%;pointer-events:none}
+#actions{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:15px;display:grid;grid-template-columns:repeat(3,62px);gap:7px;align-items:end}
+button{background:#17231de8;color:#f4e3b6;border:1px solid #bba36b;border-radius:12px;padding:8px;font:bold 12px system-ui;touch-action:none}
+#actions button{height:48px}
+#hit{background:#67402c}
+#msg{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);width:35%;text-align:center;text-shadow:0 2px 3px black;pointer-events:none}
+#bag{position:absolute;inset:10% 22%;background:#17231df5;border:1px solid #bba36b;padding:15px;overflow:auto;display:none}
+#rotate{display:none;position:absolute;inset:0;background:#101b17;place-items:center;text-align:center;padding:30px;font-size:22px;z-index:5}
+@media(orientation:portrait){#rotate{display:grid}}
+#error{position:absolute;top:45%;width:100%;text-align:center;pointer-events:none}
 </style>
-<header><b>⚔ ETERNAL REALMS</b><div>Forgotten Kingdom</div></header>
-<div id="stats"></div>
-<canvas id="world"></canvas>
-<div id="quest"></div>
-<div id="log">Uruchamianie świata...</div>
-<div id="controls">
-<div class="pad">
-<span></span><button data-d="up">▲</button><span></span>
-<button data-d="left">◀</button>
-<button data-d="down">▼</button>
-<button data-d="right">▶</button>
+<div id="hud">
+<b>⚔ Wojownik <span id="level"></span></b>
+<div id="health"></div>
+<progress id="hp"></progress>
+<progress id="mp"></progress>
+<progress id="xp"></progress>
+<span id="gold"></span>
+<button id="open">Plecak</button>
 </div>
-<div class="actions">
-<button onclick="attack(false)">⚔ Atak</button>
-<button onclick="attack(true)">✦ Cios</button>
-<button onclick="talk()">Rozmawiaj</button>
-<button onclick="heal()">Mikstura</button>
-<button onclick="inventory()">Ekwipunek</button>
-<button onclick="save(true)">Zapisz</button>
+<div id="quest">Dolina Popiołów</div>
+<canvas id="map" width="100" height="100"></canvas>
+<div id="joy"><div id="knob"></div></div>
+<div id="actions">
+<button data-a="1">✦ Wir</button>
+<button data-a="2">⚡ Szarża</button>
+<button data-a="3">🛡 Garda</button>
+<button data-a="4">🔥 Gniew</button>
+<button id="hit" data-a="0">⚔ Atak</button>
+<button id="pot">Mikstura</button>
+<button id="talk">Rozmawiaj</button>
 </div>
-</div>
-<div id="panel"></div>
-<script>
+<div id="msg"></div>
+<div id="bag"></div>
+<div id="rotate">Obróć telefon poziomo.<br>Wyłącz blokadę obrotu.</div>
+<div id="error">Ładowanie silnika 3D…</div>
+<script type="module">
 const $=id=>document.getElementById(id);
-window.onerror=function(m){$('log').textContent='Błąd: '+m};
-const c=$('world'),g=c.getContext('2d');
-let p={x:180,y:200,hp:100,max:100,lv:1,xp:0,gold:0,pots:3,kills:0,quest:0,gear:0,loot:[],boss:false};
-try{Object.assign(p,JSON.parse(localStorage.getItem('eternal-v1')||'{}'))}catch(e){}
-const W=1800,H=1300;
-let keys={},mobs=[],trees=[],last=0,cd=0,skill=0;
-let msg='Witaj w Dolinie Popiołów!';
-let seed=71;
-function rand(){seed=seed*16807%2147483647;return seed/2147483647}
-for(let i=0;i<130;i++){
-let x=rand()*W,y=rand()*H;
-if(x>360||y>340)trees.push({x,y});
+window.addEventListener('error',e=>{
+$('error').textContent='Błąd gry: '+e.message;
+});
+let T;
+try{
+T=await import('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js');
+}catch(e){
+$('error').textContent='Nie udało się pobrać silnika 3D. Sprawdź internet.';
+throw e;
 }
-for(let i=0;i<30;i++){
-let x=420+rand()*1250,y=120+rand()*1050;
-mobs.push({x,y,ox:x,oy:y,hp:35,max:35,name:'Wilk',dead:0});
+let r;
+try{
+r=new T.WebGLRenderer({antialias:false});
+}catch(e){
+$('error').textContent='WebGL niedostępny';
+throw e;
 }
-mobs.push({x:1500,y:1050,hp:p.boss?0:240,max:240,name:'Król Popiołów',boss:true});
-function say(s){msg=s}
-function save(show){
-try{localStorage.setItem('eternal-v1',JSON.stringify(p));if(show)say('Zapisano postęp')}
-catch(e){if(show)say('Zapis niedostępny')}
+r.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.prepend(r.domElement);
+$('error').textContent='';
+const s=new T.Scene();
+s.background=new T.Color(0x9baeb0);
+s.fog=new T.Fog(0x9baeb0,35,105);
+const cam=new T.PerspectiveCamera(65,1,.1,150);
+s.add(new T.HemisphereLight(0xffefd2,0x35432c,2));
+let sun=new T.DirectionalLight(0xffdfad,2);
+sun.position.set(20,40,15);
+s.add(sun);
+function mesh(geo,color,parent=s,x=0,y=0,z=0){
+let m=new T.Mesh(geo,new T.MeshStandardMaterial({color,flatShading:true}));
+m.position.set(x,y,z);
+parent.add(m);
+return m;
 }
-function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
-function attack(power){
-let now=performance.now();
-if(now<cd||(power&&now<skill))return;
-let m=mobs.filter(m=>m.hp>0&&dist(m,p)<(power?145:90)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
-if(!m){say('Podejdź bliżej przeciwnika');return}
-cd=now+450;
-if(power)skill=now+3500;
-let damage=(power?32:15)+p.lv*3+p.gear*5;
-m.hp-=damage;
-say(m.name+' -'+damage+' HP');
+function box(w,h,d,c,p,x,y,z){
+return mesh(new T.BoxGeometry(w,h,d),c,p,x,y,z);
+}
+function group(x,z){
+let a=new T.Group();
+a.position.set(x,0,z);
+s.add(a);
+return a;
+}
+box(180,.2,180,0x536b3d,s,0,-.12,0);
+box(5,.03,165,0x9a8965,s,0,.01,0);
+box(34,.04,19,0x82775c,s,0,.02,15);
+let seed=23;
+function rand(){
+seed=seed*16807%2147483647;
+return seed/2147483647;
+}
+for(let i=0;i<190;i++){
+let x=rand()*170-85,z=rand()*170-85;
+if(Math.abs(x)<5||Math.abs(x)<20&&Math.abs(z-15)<14)continue;
+let a=group(x,z),h=3+rand()*4;
+mesh(new T.CylinderGeometry(.18,.35,h,6),0x5e4930,a,0,h/2,0);
+for(let j=0;j<3;j++)
+mesh(new T.ConeGeometry(1.7-j*.35,h*.65,7),0x294c35,a,0,h*.65+j*h*.23,0);
+}
+for(let x of [-12,12]){
+let a=group(x,15);
+box(6,4,5,0xa18b69,a,0,2,0);
+let roof=mesh(new T.ConeGeometry(4.6,2.7,4),0x643b30,a,0,5,0);
+roof.rotation.y=Math.PI/4;
+box(1.2,2,.1,0x483a2d,a,0,1,2.55);
+}
+function human(x,z,c){
+let a=group(x,z);
+box(.8,.85,.42,c,a,0,1.25,0);
+mesh(new T.SphereGeometry(.28,8,6),0xc4a17d,a,0,1.95,0);
+let legs=[],arms=[];
+for(let side of [-1,1]){
+let l=new T.Group();
+l.position.set(side*.22,.83,0);
+a.add(l);
+box(.3,.78,.34,0x353c42,l,0,-.39,0);
+legs.push(l);
+let b=new T.Group();
+b.position.set(side*.53,1.57,0);
+a.add(b);
+box(.25,.68,.28,c,b,0,-.3,0);
+arms.push(b);
+}
+return {a,legs,arms};
+}
+let hero=human(0,20,0x71838e);
+box(.13,1.3,.12,0xd7dbe0,hero.arms[1],0,-.9,0);
+box(.46,.1,.18,0xc3a36a,hero.arms[1],0,-.45,0);
+box(.74,.85,.08,0x803e32,hero.a,0,1.23,.26);
+let guard=human(-3,15,0xc0a052);
+let merchant=human(3,15,0x79578b);
+let npcs=[];
+for(let i=0;i<5;i++)
+npcs.push(human(-8+i*4,10,0x596c99));
+let p={hp:100,max:100,mp:100,lv:1,xp:0,gold:0,pots:3,kills:0,q:0,gear:0,loot:[],boss:false};
+try{
+Object.assign(p,JSON.parse(localStorage.getItem('er3d')||'{}'));
+}catch{}
+function save(){
+try{localStorage.setItem('er3d',JSON.stringify(p))}catch{}
+}
+let mobs=[];
+function wolf(x,z,boss=false){
+let a=group(x,z),k=boss?2:1;
+a.scale.setScalar(k);
+box(.65,.65,1.3,boss?0x9b4432:0x626963,a,0,.72,0);
+box(.48,.48,.5,0x777e75,a,0,1,-.8);
+for(let x of [-.23,.23])
+for(let z of [-.43,.43])
+box(.18,.65,.2,0x4a514b,a,x,.33,z);
+for(let x of [-.16,.16])
+mesh(new T.ConeGeometry(.12,.32,4),0x555d56,a,x,1.35,-.8);
+let m={a,x,z,max:boss?300:45,hp:boss?300:45,boss,dead:0,next:0};
+if(boss&&p.boss){m.hp=0;a.visible=false}
+mobs.push(m);
+}
+for(let i=0;i<24;i++)
+wolf(rand()*100-50,-12-rand()*65);
+wolf(0,-75,true);
+let yaw=0,jx=0,jy=0,pid=null,drag=null;
+let cd=[0,0,0,0,0],swing=0,shield=0;
+let notice='Podejdź do strażnika i porozmawiaj.';
+let effects=[];
+function say(t){notice=t}
+function distance(a,b){return a.position.distanceTo(b.position)}
+function effect(color){
+let a=mesh(new T.TorusGeometry(1.6,.09,6,24),color);
+a.rotation.x=-Math.PI/2;
+a.position.copy(hero.a.position);
+a.position.y=.2;
+effects.push({a,t:.45});
+}
+function strike(i){
+let now=performance.now(),cost=[0,15,20,15,30][i];
+if(now<cd[i]||p.mp<cost)return;
+let targets=mobs.filter(m=>m.hp>0&&distance(m.a,hero.a)<(i===2?9:i===1||i===4?5:3.3)).sort((a,b)=>distance(a.a,hero.a)-distance(b.a,hero.a));
+if(i!==3&&!targets.length){
+say('Podejdź do potwora');
+return;
+}
+p.mp-=cost;
+cd[i]=now+[500,3500,5000,7000,8000][i];
+swing=.35;
+if(i===3){
+shield=4;
+effect(0x64b9ff);
+say('Garda: 4 sekundy ochrony');
+return;
+}
+if(i===2){
+let v=targets[0].a.position.clone().sub(hero.a.position);
+if(v.length()>2)
+hero.a.position.addScaledVector(v.normalize(),Math.min(5,distance(targets[0].a,hero.a)-2));
+}
+effect(i===4?0xff6530:0xffd77a);
+for(let m of (i===1||i===4?targets:targets.slice(0,1))){
+let d=[17,30,38,0,48][i]+p.lv*3+p.gear*6;
+m.hp-=d;
+say((m.boss?'Król Popiołów':'Wilk')+' -'+d+' HP');
 if(m.hp<=0){
+m.a.visible=false;
 m.dead=now+12000;
-p.xp+=m.boss?150:25;
-p.gold+=m.boss?100:8;
-if(!m.boss&&p.quest===1)p.kills++;
+p.xp+=m.boss?180:25;
+p.gold+=m.boss?120:8;
+if(!m.boss&&p.q===1)p.kills++;
 if(m.boss)p.boss=true;
-if(Math.random()<.35||m.boss){
-let item=m.boss?'Miecz Popiołów':'Żelazne ostrze';
-p.loot.push(item);say('Zdobyto: '+item);
-}
+if(m.boss||rand()<.35)
+p.loot.push(m.boss?'Miecz Popiołów':'Żelazne ostrze');
 while(p.xp>=p.lv*60){
-p.xp-=p.lv*60;p.lv++;p.max+=15;p.hp=p.max;
+p.xp-=p.lv*60;
+p.lv++;
+p.max+=15;
+p.hp=p.max;
 say('Awans! Poziom '+p.lv);
 }
-save(false);
+save();
 }
 }
-function heal(){
-if(p.pots>0&&p.hp<p.max){
-p.pots--;p.hp=Math.min(p.max,p.hp+55);say('Odzyskano zdrowie');
-}else say('Brak mikstur lub pełne zdrowie');
 }
-function talk(){
-if(dist(p,{x:220,y:170})<100){
-if(p.quest===0){p.quest=1;say('Strażnik: Pokonaj 5 wilków')}
-else if(p.quest===1&&p.kills>=5){
-p.quest=2;p.gold+=50;p.pots+=3;
-say('Pokonaj Króla Popiołów!');
-}else if(p.quest===2&&p.boss){
-p.quest=3;p.gold+=150;say('Dolina ocalona!');
-}else say('Strażnik: Powodzenia!');
-}else if(dist(p,{x:100,y:260})<100){
-if(p.gold>=10){p.gold-=10;p.pots++;say('Kupiono miksturę')}
-else say('Mikstura kosztuje 10 złota');
-}else say('Podejdź do NPC');
-save(false);
+$('joy').onpointerdown=e=>{
+pid=e.pointerId;
+$('joy').setPointerCapture(pid);
+move(e);
+};
+function move(e){
+let b=$('joy').getBoundingClientRect();
+let x=e.clientX-b.left-b.width/2;
+let y=e.clientY-b.top-b.height/2;
+let n=Math.max(42,Math.hypot(x,y));
+jx=x/n;
+jy=y/n;
+$('knob').style.transform=`translate(${jx*36}px,${jy*36}px)`;
 }
-function inventory(){
-let el=$('panel');el.style.display='block';
-el.innerHTML='<h2>Ekwipunek</h2><p>Poziom: '+p.lv+'</p><p>Złoto: '+p.gold+'</p><p>Broń: '+['Stary miecz','Żelazne ostrze','Miecz Popiołów'][p.gear]+'</p>'+p.loot.map((x,i)=>'<p>'+x+' <button onclick="equip('+i+')">Załóż</button></p>').join('')+'<button onclick="closePanel()">Zamknij</button>';
+$('joy').onpointermove=e=>{
+if(e.pointerId===pid)move(e);
+};
+function reset(){
+pid=null;
+jx=jy=0;
+$('knob').style.transform='none';
 }
-function closePanel(){$('panel').style.display='none'}
-function equip(i){
-p.gear=p.loot[i]==='Miecz Popiołów'?2:1;
-save(false);inventory();
+$('joy').onpointerup=$('joy').onpointercancel=$('joy').onlostpointercapture=reset;
+window.addEventListener('blur',reset);
+r.domElement.onpointerdown=e=>{
+drag={id:e.pointerId,x:e.clientX};
+r.domElement.setPointerCapture(e.pointerId);
+};
+r.domElement.onpointermove=e=>{
+if(drag?.id===e.pointerId){
+yaw-=(e.clientX-drag.x)*.008;
+drag.x=e.clientX;
 }
-document.querySelectorAll('[data-d]').forEach(b=>{
-b.addEventListener('pointerdown',e=>{
-e.preventDefault();
-keys[b.dataset.d]=true;
-try{b.setPointerCapture(e.pointerId)}catch(e){}
+};
+r.domElement.onpointerup=r.domElement.onpointercancel=()=>drag=null;
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>strike(+b.dataset.a));
+$('pot').onclick=()=>{
+if(p.pots&&p.hp<p.max){
+p.pots--;
+p.hp=Math.min(p.max,p.hp+55);
+save();
+}
+};
+$('talk').onclick=()=>{
+if(distance(hero.a,guard.a)<4){
+if(!p.q){
+p.q=1;
+say('Pokonaj 5 wilków');
+}else if(p.q===1&&p.kills>=5){
+p.q=2;
+p.gold+=50;
+p.pots+=3;
+say('Pokonaj Króla Popiołów na północy');
+}else if(p.q===2&&p.boss){
+p.q=3;
+p.gold+=150;
+say('Dolina ocalona!');
+}else say('Powodzenia!');
+}else if(distance(hero.a,merchant.a)<4&&p.gold>=10){
+p.gold-=10;
+p.pots++;
+say('Kupiono miksturę');
+}else say('Podejdź do NPC (mikstura: 10 złota)');
+save();
+};
+function bag(){
+let b=$('bag');
+b.style.display='block';
+b.innerHTML='<h2>Ekwipunek</h2>Broń: '+['Stary miecz','Żelazne ostrze','Miecz Popiołów'][p.gear]+'<p>'+p.loot.map((x,i)=>`<button data-i="${i}">${x} — załóż</button>`).join(' ')+'</p><button id="close">Zamknij</button>';
+b.querySelectorAll('[data-i]').forEach(e=>e.onclick=()=>{
+p.gear=p.loot[+e.dataset.i]==='Miecz Popiołów'?2:1;
+save();
+bag();
 });
-['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[b.dataset.d]=false));
-});
-window.addEventListener('blur',()=>keys={});
-function text(t,x,y,color='#fff'){
-g.fillStyle=color;g.font='12px system-ui';g.textAlign='center';g.fillText(t,x,y);
+$('close').onclick=()=>b.style.display='none';
 }
-function actor(x,y,color,label,hp,max){
-g.fillStyle='#0005';g.beginPath();g.ellipse(x,y+9,15,7,0,0,7);g.fill();
-g.fillStyle=color;g.beginPath();g.arc(x,y,12,0,7);g.fill();
-g.fillStyle='#e2c6a0';g.beginPath();g.arc(x,y-8,6,0,7);g.fill();
-text(label,x,y-24);
-if(max){
-g.fillStyle='#662727';g.fillRect(x-19,y-18,38,4);
-g.fillStyle='#75c779';g.fillRect(x-19,y-18,38*Math.max(0,hp)/max,4);
+$('open').onclick=bag;
+function resize(){
+r.setSize(innerWidth,innerHeight);
+cam.aspect=innerWidth/innerHeight;
+cam.updateProjectionMatrix();
 }
-}
+addEventListener('resize',resize);
+resize();
+let last=0,clock=0;
+const map=$('map').getContext('2d');
 function frame(now){
-let dt=Math.min(.04,(now-last)/1000||0);last=now;
-let dx=+!!keys.right-+!!keys.left,dy=+!!keys.down-+!!keys.up;
-if(dx||dy){
-let n=Math.hypot(dx,dy);
-p.x=Math.max(15,Math.min(W-15,p.x+dx/n*180*dt));
-p.y=Math.max(15,Math.min(H-15,p.y+dy/n*180*dt));
+requestAnimationFrame(frame);
+let dt=Math.min(.05,(now-last)/1000||0);
+last=now;
+clock+=dt;
+p.mp=Math.min(100,p.mp+dt*6);
+shield=Math.max(0,shield-dt);
+let f=new T.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+let right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+let v=f.multiplyScalar(-jy).addScaledVector(right,jx);
+if(v.length()>.05){
+hero.a.position.addScaledVector(v,dt*7);
+hero.a.rotation.y=Math.atan2(-v.x,-v.z);
+}
+hero.a.position.x=T.MathUtils.clamp(hero.a.position.x,-84,84);
+hero.a.position.z=T.MathUtils.clamp(hero.a.position.z,-84,84);
+hero.legs.forEach((l,i)=>l.rotation.x=Math.sin(clock*12+i*Math.PI)*v.length()*.7);
+swing=Math.max(0,swing-dt);
+hero.arms[1].rotation.x=swing?-Math.sin(swing/.35*Math.PI)*2.5:Math.sin(clock*12)*v.length()*.4;
+for(let [i,n] of npcs.entries()){
+n.a.position.x=-8+i*4+Math.sin(clock*.35+i)*2;
+n.a.position.z=10+Math.cos(clock*.35+i)*2;
+n.legs.forEach((l,j)=>l.rotation.x=Math.sin(clock*5+j*Math.PI)*.3);
 }
 for(let m of mobs){
 if(m.hp<=0){
-if(!m.boss&&now>m.dead){m.hp=m.max;m.x=m.ox;m.y=m.oy}
+if(!m.boss&&now>m.dead){
+m.hp=m.max;
+m.a.visible=true;
+m.a.position.set(m.x,0,m.z);
+}
 continue;
 }
-let d=dist(m,p);
-if(d<170&&d>29&&p.x>350){
-m.x+=(p.x-m.x)/d*65*dt;
-m.y+=(p.y-m.y)/d*65*dt;
+let d=distance(m.a,hero.a);
+if(d<12&&d>1.5){
+let v=hero.a.position.clone().sub(m.a.position).normalize();
+m.a.position.addScaledVector(v,dt*(m.boss?2:3));
+m.a.rotation.y=Math.atan2(-v.x,-v.z);
 }
-if(d<35&&p.x>350&&now>(m.next||0)){
-m.next=now+1100;p.hp-=m.boss?22:7;
+if(d<2.2&&now>m.next){
+m.next=now+1100;
+p.hp-=shield?1:m.boss?20:7;
 if(p.hp<=0){
-p.x=180;p.y=200;p.hp=p.max;p.gold=Math.floor(p.gold*.9);
+p.hp=p.max;
+hero.a.position.set(0,0,20);
+p.gold=Math.floor(p.gold*.9);
 say('Odrodzenie w osadzie');
 }
 }
 }
-let w=c.clientWidth,h=c.clientHeight;
-if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-g.fillStyle='#314b34';g.fillRect(0,0,w,h);
-g.save();g.translate(w/2-p.x,h/2-p.y);
-g.fillStyle='#6b6550';g.fillRect(0,100,350,240);
-g.fillStyle='#887655';g.fillRect(0,210,W,45);
-g.fillRect(1460,210,65,950);
-for(let t of trees){
-g.fillStyle='#493b2b';g.fillRect(t.x-4,t.y,8,18);
-g.fillStyle='#193b29';g.beginPath();g.arc(t.x,t.y-8,22,0,7);g.fill();
-g.fillStyle='#285139';g.beginPath();g.arc(t.x-6,t.y-14,15,0,7);g.fill();
+for(let e of effects){
+e.t-=dt;
+e.a.scale.multiplyScalar(1+dt*3);
+if(e.t<=0){
+s.remove(e.a);
+e.a.geometry.dispose();
+e.a.material.dispose();
 }
-for(let x of [45,275]){
-g.fillStyle='#806a4b';g.fillRect(x,105,65,50);
-g.fillStyle='#563a32';g.beginPath();g.moveTo(x-8,108);g.lineTo(x+32,77);g.lineTo(x+73,108);g.fill();
 }
-actor(220,170,'#b3a36a','Strażnik');
-actor(100,260,'#9872a6','Kupiec');
-for(let m of mobs)if(m.hp>0)actor(m.x,m.y,m.boss?'#b74b36':'#787d78',m.name,m.hp,m.max);
-actor(p.x,p.y,'#559bc7','Ty',p.hp,p.max);
-g.restore();
-$('stats').textContent='Lv '+p.lv+' | HP '+p.hp+'/'+p.max+' | XP '+p.xp+'/'+p.lv*60+' | Złoto '+p.gold;
-$('quest').textContent=['Porozmawiaj ze strażnikiem','Pokonaj wilki: '+p.kills+'/5','Pokonaj bossa na południowym wschodzie','Dolina ocalona'][p.quest];
-$('log').textContent=msg+' | Mikstury: '+p.pots;
+effects=effects.filter(e=>e.t>0);
+let target=hero.a.position.clone().add(new T.Vector3(0,1.5,0));
+let pos=target.clone().add(new T.Vector3(Math.sin(yaw)*6,3,Math.cos(yaw)*6));
+cam.position.copy(pos);
+cam.lookAt(target);
+r.render(s,cam);
+$('level').textContent='Lv '+p.lv;
+$('health').textContent=Math.ceil(p.hp)+' / '+p.max+' HP';
+for(let [id,val,max] of [['hp',p.hp,p.max],['mp',p.mp,100],['xp',p.xp,p.lv*60]]){
+$(id).max=max;
+$(id).value=val;
+}
+$('gold').textContent='◈ '+p.gold;
+$('quest').textContent='Dolina Popiołów • '+['Porozmawiaj ze strażnikiem','Wilki '+p.kills+'/5','Król Popiołów: północ','Dolina ocalona'][p.q];
+$('msg').textContent=notice;
+$('pot').textContent='Mikstura '+p.pots;
+document.querySelectorAll('[data-a]').forEach(b=>{
+let i=+b.dataset.a;
+b.style.opacity=now<cd[i]?0.45:1;
+});
+map.clearRect(0,0,100,100);
+function dot(x,z,c,size){
+map.fillStyle=c;
+map.fillRect(50+x*.55-size/2,50+z*.55-size/2,size,size);
+}
+for(let m of mobs)
+if(m.hp>0)
+dot(m.a.position.x,m.a.position.z,m.boss?'#ff8b38':'#db7777',m.boss?6:3);
+dot(guard.a.position.x,guard.a.position.z,'#e6c85e',4);
+dot(hero.a.position.x,hero.a.position.z,'#fff',5);
+}
 requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-setInterval(()=>save(false),5000);
+setInterval(save,5000);
 </script>
 </html>
