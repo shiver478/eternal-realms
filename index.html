@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pl">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eternal Realms</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101815;color:#e8dfc6;font:14px system-ui}
+header{padding:14px;background:#19231f;color:#e8ca85}
+canvas{width:100%;height:50vh;display:block;background:#253c2b;touch-action:none}
+button{background:#293b32;color:#f5e5bb;border:1px solid #82734c;border-radius:9px;padding:13px;font-weight:bold;touch-action:none}
+#controls{display:flex;justify-content:space-between;padding:10px;gap:8px}
+.pad{display:grid;grid-template-columns:repeat(3,40px);gap:4px}
+.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+#stats,#quest,#log{padding:8px 12px}
+#panel{position:fixed;inset:15% 5%;background:#17251f;border:1px solid #bba36b;padding:20px;overflow:auto;display:none}
+</style>
+<header><b>⚔ ETERNAL REALMS</b><div>Forgotten Kingdom</div></header>
+<div id="stats"></div>
+<canvas id="world"></canvas>
+<div id="quest"></div>
+<div id="log">Uruchamianie świata...</div>
+<div id="controls">
+<div class="pad">
+<span></span><button data-d="up">▲</button><span></span>
+<button data-d="left">◀</button>
+<button data-d="down">▼</button>
+<button data-d="right">▶</button>
+</div>
+<div class="actions">
+<button onclick="attack(false)">⚔ Atak</button>
+<button onclick="attack(true)">✦ Cios</button>
+<button onclick="talk()">Rozmawiaj</button>
+<button onclick="heal()">Mikstura</button>
+<button onclick="inventory()">Ekwipunek</button>
+<button onclick="save(true)">Zapisz</button>
+</div>
+</div>
+<div id="panel"></div>
+<script>
+const $=id=>document.getElementById(id);
+window.onerror=function(m){$('log').textContent='Błąd: '+m};
+const c=$('world'),g=c.getContext('2d');
+let p={x:180,y:200,hp:100,max:100,lv:1,xp:0,gold:0,pots:3,kills:0,quest:0,gear:0,loot:[],boss:false};
+try{Object.assign(p,JSON.parse(localStorage.getItem('eternal-v1')||'{}'))}catch(e){}
+const W=1800,H=1300;
+let keys={},mobs=[],trees=[],last=0,cd=0,skill=0;
+let msg='Witaj w Dolinie Popiołów!';
+let seed=71;
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+for(let i=0;i<130;i++){
+let x=rand()*W,y=rand()*H;
+if(x>360||y>340)trees.push({x,y});
+}
+for(let i=0;i<30;i++){
+let x=420+rand()*1250,y=120+rand()*1050;
+mobs.push({x,y,ox:x,oy:y,hp:35,max:35,name:'Wilk',dead:0});
+}
+mobs.push({x:1500,y:1050,hp:p.boss?0:240,max:240,name:'Król Popiołów',boss:true});
+function say(s){msg=s}
+function save(show){
+try{localStorage.setItem('eternal-v1',JSON.stringify(p));if(show)say('Zapisano postęp')}
+catch(e){if(show)say('Zapis niedostępny')}
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function attack(power){
+let now=performance.now();
+if(now<cd||(power&&now<skill))return;
+let m=mobs.filter(m=>m.hp>0&&dist(m,p)<(power?145:90)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+if(!m){say('Podejdź bliżej przeciwnika');return}
+cd=now+450;
+if(power)skill=now+3500;
+let damage=(power?32:15)+p.lv*3+p.gear*5;
+m.hp-=damage;
+say(m.name+' -'+damage+' HP');
+if(m.hp<=0){
+m.dead=now+12000;
+p.xp+=m.boss?150:25;
+p.gold+=m.boss?100:8;
+if(!m.boss&&p.quest===1)p.kills++;
+if(m.boss)p.boss=true;
+if(Math.random()<.35||m.boss){
+let item=m.boss?'Miecz Popiołów':'Żelazne ostrze';
+p.loot.push(item);say('Zdobyto: '+item);
+}
+while(p.xp>=p.lv*60){
+p.xp-=p.lv*60;p.lv++;p.max+=15;p.hp=p.max;
+say('Awans! Poziom '+p.lv);
+}
+save(false);
+}
+}
+function heal(){
+if(p.pots>0&&p.hp<p.max){
+p.pots--;p.hp=Math.min(p.max,p.hp+55);say('Odzyskano zdrowie');
+}else say('Brak mikstur lub pełne zdrowie');
+}
+function talk(){
+if(dist(p,{x:220,y:170})<100){
+if(p.quest===0){p.quest=1;say('Strażnik: Pokonaj 5 wilków')}
+else if(p.quest===1&&p.kills>=5){
+p.quest=2;p.gold+=50;p.pots+=3;
+say('Pokonaj Króla Popiołów!');
+}else if(p.quest===2&&p.boss){
+p.quest=3;p.gold+=150;say('Dolina ocalona!');
+}else say('Strażnik: Powodzenia!');
+}else if(dist(p,{x:100,y:260})<100){
+if(p.gold>=10){p.gold-=10;p.pots++;say('Kupiono miksturę')}
+else say('Mikstura kosztuje 10 złota');
+}else say('Podejdź do NPC');
+save(false);
+}
+function inventory(){
+let el=$('panel');el.style.display='block';
+el.innerHTML='<h2>Ekwipunek</h2><p>Poziom: '+p.lv+'</p><p>Złoto: '+p.gold+'</p><p>Broń: '+['Stary miecz','Żelazne ostrze','Miecz Popiołów'][p.gear]+'</p>'+p.loot.map((x,i)=>'<p>'+x+' <button onclick="equip('+i+')">Załóż</button></p>').join('')+'<button onclick="closePanel()">Zamknij</button>';
+}
+function closePanel(){$('panel').style.display='none'}
+function equip(i){
+p.gear=p.loot[i]==='Miecz Popiołów'?2:1;
+save(false);inventory();
+}
+document.querySelectorAll('[data-d]').forEach(b=>{
+b.addEventListener('pointerdown',e=>{
+e.preventDefault();
+keys[b.dataset.d]=true;
+try{b.setPointerCapture(e.pointerId)}catch(e){}
+});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[b.dataset.d]=false));
+});
+window.addEventListener('blur',()=>keys={});
+function text(t,x,y,color='#fff'){
+g.fillStyle=color;g.font='12px system-ui';g.textAlign='center';g.fillText(t,x,y);
+}
+function actor(x,y,color,label,hp,max){
+g.fillStyle='#0005';g.beginPath();g.ellipse(x,y+9,15,7,0,0,7);g.fill();
+g.fillStyle=color;g.beginPath();g.arc(x,y,12,0,7);g.fill();
+g.fillStyle='#e2c6a0';g.beginPath();g.arc(x,y-8,6,0,7);g.fill();
+text(label,x,y-24);
+if(max){
+g.fillStyle='#662727';g.fillRect(x-19,y-18,38,4);
+g.fillStyle='#75c779';g.fillRect(x-19,y-18,38*Math.max(0,hp)/max,4);
+}
+}
+function frame(now){
+let dt=Math.min(.04,(now-last)/1000||0);last=now;
+let dx=+!!keys.right-+!!keys.left,dy=+!!keys.down-+!!keys.up;
+if(dx||dy){
+let n=Math.hypot(dx,dy);
+p.x=Math.max(15,Math.min(W-15,p.x+dx/n*180*dt));
+p.y=Math.max(15,Math.min(H-15,p.y+dy/n*180*dt));
+}
+for(let m of mobs){
+if(m.hp<=0){
+if(!m.boss&&now>m.dead){m.hp=m.max;m.x=m.ox;m.y=m.oy}
+continue;
+}
+let d=dist(m,p);
+if(d<170&&d>29&&p.x>350){
+m.x+=(p.x-m.x)/d*65*dt;
+m.y+=(p.y-m.y)/d*65*dt;
+}
+if(d<35&&p.x>350&&now>(m.next||0)){
+m.next=now+1100;p.hp-=m.boss?22:7;
+if(p.hp<=0){
+p.x=180;p.y=200;p.hp=p.max;p.gold=Math.floor(p.gold*.9);
+say('Odrodzenie w osadzie');
+}
+}
+}
+let w=c.clientWidth,h=c.clientHeight;
+if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+g.fillStyle='#314b34';g.fillRect(0,0,w,h);
+g.save();g.translate(w/2-p.x,h/2-p.y);
+g.fillStyle='#6b6550';g.fillRect(0,100,350,240);
+g.fillStyle='#887655';g.fillRect(0,210,W,45);
+g.fillRect(1460,210,65,950);
+for(let t of trees){
+g.fillStyle='#493b2b';g.fillRect(t.x-4,t.y,8,18);
+g.fillStyle='#193b29';g.beginPath();g.arc(t.x,t.y-8,22,0,7);g.fill();
+g.fillStyle='#285139';g.beginPath();g.arc(t.x-6,t.y-14,15,0,7);g.fill();
+}
+for(let x of [45,275]){
+g.fillStyle='#806a4b';g.fillRect(x,105,65,50);
+g.fillStyle='#563a32';g.beginPath();g.moveTo(x-8,108);g.lineTo(x+32,77);g.lineTo(x+73,108);g.fill();
+}
+actor(220,170,'#b3a36a','Strażnik');
+actor(100,260,'#9872a6','Kupiec');
+for(let m of mobs)if(m.hp>0)actor(m.x,m.y,m.boss?'#b74b36':'#787d78',m.name,m.hp,m.max);
+actor(p.x,p.y,'#559bc7','Ty',p.hp,p.max);
+g.restore();
+$('stats').textContent='Lv '+p.lv+' | HP '+p.hp+'/'+p.max+' | XP '+p.xp+'/'+p.lv*60+' | Złoto '+p.gold;
+$('quest').textContent=['Porozmawiaj ze strażnikiem','Pokonaj wilki: '+p.kills+'/5','Pokonaj bossa na południowym wschodzie','Dolina ocalona'][p.quest];
+$('log').textContent=msg+' | Mikstury: '+p.pots;
+requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(()=>save(false),5000);
+</script>
+</html>
