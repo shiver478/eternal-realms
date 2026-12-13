@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Eternal Realms – Reborn</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;color:#e8dfce;background:#101719;
+font-family:Arial,sans-serif;
+}
+#bg,#game{
+position:fixed;inset:0;width:100%;height:100%;
+border:0;
+}
+#game{display:none;z-index:5}
+#shade{
+position:fixed;inset:0;
+background:linear-gradient(90deg,#090e12f5,#090e12b0 42%,transparent);
+pointer-events:none;
+}
+#ui{
+position:relative;z-index:2;
+width:46%;min-height:100dvh;
+padding:20px 30px;
+display:flex;flex-direction:column;
+justify-content:center;
+}
+h1,h2{
+font-family:Georgia,serif;
+font-weight:normal;
+color:#e8cb8e;
+}
+h1{
+font-size:clamp(26px,5vw,58px);
+letter-spacing:3px;margin:8px 0;
+text-shadow:0 3px 20px #000;
+}
+h2{margin:8px 0 15px}
+.subtitle{
+font-family:Georgia,serif;
+letter-spacing:4px;
+color:#b4a58c;font-size:12px;
+}
+.line{
+height:1px;
+background:linear-gradient(90deg,#c7a86c,transparent);
+margin:16px 0;
+}
+button,input,select{
+font:inherit;
+color:#eee4d0;
+border:1px solid #88734e;
+background:#172125e8;
+border-radius:4px;
+padding:11px 15px;
+}
+button{
+cursor:pointer;
+margin:4px 0;
+min-height:40px;
+}
+button:active{background:#615139}
+.primary{
+background:linear-gradient(#8b744b,#4c3a23);
+border-color:#c5a36b;
+font-weight:bold;
+}
+.screen{display:none}
+.screen.active{display:block}
+.stack{display:flex;flex-direction:column}
+.field{
+display:flex;flex-direction:column;
+gap:4px;margin:8px 0;
+font-size:12px;color:#c5b99f;
+}
+.slots{
+display:grid;gap:6px;
+max-height:47vh;overflow:auto;
+}
+.slot{
+padding:10px;
+text-align:left;
+display:flex;
+align-items:center;
+justify-content:space-between;
+}
+.small{font-size:11px;color:#b5b4ac}
+#version{
+position:fixed;bottom:8px;left:15px;
+font-size:10px;color:#aaa;z-index:3;
+}
+#exit{
+display:none;position:fixed;
+right:12px;top:125px;z-index:9;
+font-size:11px;padding:7px;
+}
+#notice{color:#e4bb75;font-size:12px}
+#rotate{display:none}
+@media(orientation:portrait){
+#rotate{
+display:flex;position:fixed;inset:0;
+z-index:30;background:#101719;
+align-items:center;justify-content:center;
+text-align:center;padding:30px;
+}
+}
+@media(max-height:430px){
+#ui{padding:10px 24px}
+.line{margin:8px 0}
+h2{margin:5px 0}
+.field{margin:4px 0}
+button,input,select{padding:7px 10px}
+}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="shade"></div>
+<div id="ui">
+
+<section id="home" class="screen active">
+<div class="subtitle">FORGOTTEN KINGDOM</div>
+<h1>ETERNAL<br>REALMS</h1>
+<div class="subtitle">R E B O R N</div>
+<div class="line"></div>
+<div class="stack">
+<button class="primary" id="start">Rozpocznij grę</button>
+<button id="new">Stwórz postać</button>
+<button id="settings">Ustawienia</button>
+</div>
+<p class="small">Twoja legenda zaczyna się tutaj.</p>
+</section>
+
+<section id="characters" class="screen">
+<div class="subtitle">TWOJA DRUŻYNA</div>
+<h2>Wybierz bohatera</h2>
+<div id="slots" class="slots"></div>
+<button id="play" class="primary">Wejdź do świata</button>
+<button id="create">Nowa postać</button>
+<button data-back>Powrót</button>
+</section>
+
+<section id="creator" class="screen">
+<div class="subtitle">NARODZINY LEGENDY</div>
+<h2>Stwórz bohatera</h2>
+<div class="field">
+Imię postaci
+<input id="heroName" maxlength="20" placeholder="Wpisz imię">
+</div>
+<div class="field">
+Klasa
+<select id="heroClass">
+<option>Wojownik</option>
+<option>Mag</option>
+<option>Łucznik</option>
+</select>
+</div>
+<div class="field">
+Wygląd podglądu
+<select id="heroColor">
+<option value="0">Srebrny</option>
+<option value="1">Czarny</option>
+<option value="2">Złoty</option>
+<option value="3">Szkarłatny</option>
+</select>
+</div>
+<div id="description" class="small"></div>
+<button class="primary" id="confirm">Stwórz postać</button>
+<button data-back>Powrót</button>
+<p id="notice"></p>
+</section>
+
+<section id="options" class="screen">
+<h2>Ustawienia</h2>
+<div class="field">
+Jakość grafiki menu
+<select id="quality">
+<option value="1">Niska</option>
+<option value="1.5">Wysoka</option>
+<option value="2">Ultra</option>
+</select>
+</div>
+<button data-back>Powrót</button>
+</section>
+</div>
+
+<iframe id="game" title="Eternal Realms"></iframe>
+<button id="exit">Menu główne</button>
+<div id="version">VERSION 0.4 • REBORN</div>
+<div id="rotate">Obróć telefon poziomo,<br>aby wejść do królestwa.</div>
+
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+
+const $=id=>document.getElementById(id);
+const base={
+hp:100,max:100,mp:100,lv:1,xp:0,
+gold:0,pots:3,kills:0,q:0,gear:0,
+loot:[],boss:false,cls:'Wojownik'
+};
+const read=(key,fallback)=>{
+try{return JSON.parse(localStorage.getItem(key))??fallback}
+catch(e){return fallback}
+};
+let heroes=read('er_reborn_heroes',[]);
+let active=read('er_reborn_active',null);
+let selected=0;
+const old=read('er3d',null);
+
+if(!heroes.length&&old){
+heroes.push({
+id:Date.now(),
+name:'Weteran',
+cls:old.cls||'Wojownik',
+color:0,
+data:{...base,...old}
+});
+active=heroes[0].id;
+}
+function persist(){
+localStorage.setItem('er_reborn_heroes',JSON.stringify(heroes));
+localStorage.setItem('er_reborn_active',JSON.stringify(active));
+}
+function sync(){
+const h=heroes.find(h=>h.id===active);
+const data=read('er3d',null);
+if(h&&data){
+h.data={...base,...data};
+h.cls=h.data.cls;
+}
+persist();
+}
+sync();
+
+function show(id){
+document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+$(id).classList.add('active');
+}
+function list(){
+$('slots').replaceChildren();
+heroes.forEach((h,i)=>{
+const b=document.createElement('button');
+b.className='slot';
+b.style.borderColor=i===selected?'#f1ce83':'#665b45';
+const name=document.createElement('strong');
+name.textContent=h.name;
+const info=document.createElement('span');
+info.className='small';
+info.textContent=h.cls+' • Lv. '+h.data.lv;
+b.append(name,info);
+b.onclick=()=>{
+selected=i;
+preview(h.cls,h.color);
+list();
+};
+$('slots').append(b);
+});
+$('play').disabled=!heroes.length;
+}
+function characters(){
+sync();
+selected=Math.min(selected,Math.max(0,heroes.length-1));
+list();
+if(heroes[selected])preview(heroes[selected].cls,heroes[selected].color);
+show('characters');
+}
+$('start').onclick=characters;
+$('settings').onclick=()=>show('options');
+function create(){
+if(heroes.length>=5){
+alert('Wszystkie miejsca na postacie są zajęte.');
+return;
+}
+$('heroName').value='';
+$('notice').textContent='';
+show('creator');
+updatePreview();
+}
+$('new').onclick=$('create').onclick=create;
+document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>show('home'));
+$('confirm').onclick=()=>{
+const name=$('heroName').value.trim();
+if(name.length<2){
+$('notice').textContent='Imię musi mieć co najmniej 2 znaki.';
+return;
+}
+if(heroes.length>=5)return;
+sync();
+const cls=$('heroClass').value;
+heroes.push({
+id:Date.now(),name,cls,
+color:Number($('heroColor').value),
+data:{...base,cls,loot:[]}
+});
+selected=heroes.length-1;
+persist();
+characters();
+};
+$('play').onclick=()=>{
+const h=heroes[selected];
+if(!h)return;
+sync();
+active=h.id;
+localStorage.setItem('er3d',JSON.stringify(h.data));
+persist();
+$('game').src='index.html?v=3';
+$('game').style.display='block';
+$('exit').style.display='block';
+};
+$('exit').onclick=()=>{
+sync();
+$('game').src='about:blank';
+$('game').style.display='none';
+$('exit').style.display='none';
+characters();
+};
+window.addEventListener('pagehide',sync);
+setInterval(sync,5000);
+
+const scene=new T.Scene();
+scene.background=new T.Color(0x26373e);
+scene.fog=new T.FogExp2(0x26373e,.028);
+const camera=new T.PerspectiveCamera(42,1,.1,150);
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.toneMapping=T.ACESFilmicToneMapping;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=T.PCFSoftShadowMap;
+$('bg').appendChild(renderer.domElement);
+function resize(){
+renderer.setSize(innerWidth,innerHeight);
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+}
+window.addEventListener('resize',resize);
+resize();
+$('quality').onchange=()=>{
+renderer.setPixelRatio(Math.min(devicePixelRatio,Number($('quality').value)));
+resize();
+};
+scene.add(new T.HemisphereLight(0xc9d9f4,0x35312c,2));
+const light=new T.DirectionalLight(0xffdb9c,3);
+light.position.set(-5,9,6);
+light.castShadow=true;
+light.shadow.mapSize.set(1024,1024);
+scene.add(light);
+const rim=new T.PointLight(0x5ca7ff,40,20);
+rim.position.set(6,4,-3);
+scene.add(rim);
+
+function mesh(g,c,parent,x,y,z,metal=0){
+const m=new T.Mesh(g,new T.MeshStandardMaterial({
+color:c,metalness:metal,roughness:metal?.35:.85
+}));
+m.position.set(x,y,z);
+m.castShadow=true;
+m.receiveShadow=true;
+parent.add(m);
+return m;
+}
+function box(w,h,d,c,a,x,y,z,metal=0){
+return mesh(new T.BoxGeometry(w,h,d),c,a,x,y,z,metal);
+}
+mesh(new T.PlaneGeometry(200,200),0x414943,scene,0,-.05,0).rotation.x=-Math.PI/2;
+
+for(let i=0;i<9;i++){
+const x=(i-4)*5;
+box(4.8,7,3,0x545e60,scene,x,3.5,-12);
+for(let j=0;j<4;j++){
+box(.8,1,.8,0x606b6b,scene,x-1.8+j*1.2,7.5,-11);
+}
+}
+for(let x of [-10,10]){
+mesh(new T.CylinderGeometry(2,2.4,12,12),0x626c6e,scene,x,6,-11);
+mesh(new T.ConeGeometry(2.6,4,12),0x303d43,scene,x,14,-11);
+}
+for(let i=0;i<24;i++){
+const x=Math.sin(i*2.4)*35;
+const z=-18-Math.random()*35;
+mesh(new T.ConeGeometry(6+Math.random()*7,15+Math.random()*20,6),0x526265,scene,x,5,z);
+}
+const platform=mesh(new T.CylinderGeometry(1.7,1.9,.35,40),0x626d70,scene,2.7,.1,0,.2);
+mesh(new T.TorusGeometry(1.5,.025,8,64),0xd2b479,scene,2.7,.3,0,.8).rotation.x=Math.PI/2;
+
+let model=new T.Group();
+model.position.set(2.7,.3,0);
+scene.add(model);
+const colors=[0xa9b8c2,0x343b44,0xc3a36a,0x8c3541];
+function preview(cls,color=0){
+model.traverse(o=>{
+if(o.isMesh){o.geometry.dispose();o.material.dispose()}
+});
+model.clear();
+const c=colors[color]||colors[0];
+const dark=0x30343a;
+mesh(new T.SphereGeometry(.31,24,16),0xc69e80,model,0,2.36,0);
+mesh(new T.SphereGeometry(.33,24,16,0,Math.PI*2,0,Math.PI*.52),c,model,0,2.42,0,.75);
+mesh(new T.CylinderGeometry(.13,.15,.22,12),dark,model,0,2.02,0);
+const chest=mesh(new T.SphereGeometry(.5,24,16),c,model,0,1.65,0,.75);
+chest.scale.set(.95,1.05,.58);
+mesh(new T.CylinderGeometry(.28,.35,.36,16),dark,model,0,1.18,0);
+box(.65,.12,.43,0x44332a,model,0,1.13,0);
+box(.17,.14,.08,0xd4b474,model,0,1.13,.25,.8);
+for(let side of [-1,1]){
+const shoulder=mesh(new T.SphereGeometry(.25,16,12),c,model,side*.48,1.92,0,.8);
+shoulder.scale.set(1.2,.8,1);
+const arm=mesh(new T.CapsuleGeometry(.13,.34,6,12),dark,model,side*.55,1.53,0);
+arm.rotation.z=side*.15;
+mesh(new T.CapsuleGeometry(.15,.26,6,12),c,model,side*.62,1.15,0,.7);
+mesh(new T.SphereGeometry(.12,12,10),0x665747,model,side*.63,.92,0);
+mesh(new T.CapsuleGeometry(.17,.48,6,12),dark,model,side*.2,.75,0);
+mesh(new T.CapsuleGeometry(.18,.28,6,12),c,model,side*.2,.38,0,.7);
+const boot=mesh(new T.SphereGeometry(.2,16,12),0x3e3730,model,side*.2,.13,.09);
+boot.scale.set(.85,.65,1.4);
+}
+const cape=box(.85,1.35,.04,cls==='Mag'?0x49365f:0x682b35,model,0,1.25,-.31);
+cape.rotation.x=-.13;
+if(cls==='Mag'){
+mesh(new T.CylinderGeometry(.045,.065,2.3,12),0x745139,model,.78,1.15,.12);
+mesh(new T.OctahedronGeometry(.23),0x8f75ff,model,.78,2.4,.12,.4);
+}else if(cls==='Łucznik'){
+const bow=mesh(new T.TorusGeometry(.65,.055,12,32,Math.PI),0x94713f,model,.8,1.15,.12);
+bow.rotation.z=-Math.PI/2;
+box(.018,1.3,.018,0xe5d6b3,model,.8,1.15,.12);
+}else{
+box(.15,1.2,.055,0xcbd6de,model,.75,.7,.15,.9);
+box(.4,.09,.13,0xc5a46b,model,.75,1.32,.15,.8);
+box(.09,.3,.09,0x44372c,model,.75,1.48,.15);
+}
+}
+function updatePreview(){
+const cls=$('heroClass').value;
+preview(cls,Number($('heroColor').value));
+$('description').textContent={
+Wojownik:'Mistrz miecza i walki wręcz.',
+Mag:'Włada potężną magią.',
+Łucznik:'Precyzja i walka na dystans.'
+}[cls];
+}
+$('heroClass').onchange=updatePreview;
+$('heroColor').onchange=updatePreview;
+preview('Wojownik',0);
+camera.position.set(0,3.1,7.5);
+camera.lookAt(0,1.5,0);
+let angle=0;
+function animate(){
+requestAnimationFrame(animate);
+if($('game').style.display==='block')return;
+angle+=.008;
+model.rotation.y=Math.sin(angle)*.55;
+renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
